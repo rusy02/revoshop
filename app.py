@@ -1,13 +1,23 @@
 from flask import Flask, jsonify
+from flask_sqlalchemy import SQLAlchemy
 
+from config import Config
 from routes.product_routes import products_bp
 
 app = Flask(__name__)
+app.config.from_object(Config)
 
 # Keep JSON keys in the order we wrote them (id first) instead of alphabetical.
 app.json.sort_keys = False
 
+# Connect SQLAlchemy to the app (uses SQLALCHEMY_DATABASE_URI from config.py).
+db = SQLAlchemy(app)
+
+# Imported after `db` exists, because this route file imports `db` from here.
+from routes.health_routes import health_bp  # noqa: E402
+
 app.register_blueprint(products_bp)
+app.register_blueprint(health_bp)
 
 
 @app.route("/")
