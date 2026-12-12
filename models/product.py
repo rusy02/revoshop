@@ -1,0 +1,41 @@
+from app import db
+
+
+class Product(db.Model):
+    __tablename__ = "products"
+
+    # Python attribute `id` maps to the database column `product_id`.
+    id = db.Column("product_id", db.Integer, primary_key=True)
+    category_id = db.Column(
+        db.Integer,
+        db.ForeignKey("categories.category_id", name="fk_products_category"),
+        nullable=False,
+    )
+    product_name = db.Column(db.String(150), nullable=False)
+    sku = db.Column(db.String(50), nullable=False, unique=True)
+    description = db.Column(db.Text)
+    difficulty_level = db.Column(db.String(20), nullable=False)
+    estimated_duration_hours = db.Column(db.SmallInteger, nullable=False)
+    price_idr = db.Column(db.Numeric(12, 2), nullable=False)
+    is_active = db.Column(db.Boolean, nullable=False, server_default=db.text("true"))
+    created_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "difficulty_level IN ('beginner', 'intermediate', 'advanced')",
+            name="chk_products_difficulty_level",
+        ),
+        db.CheckConstraint(
+            "estimated_duration_hours > 0", name="chk_products_estimated_duration_hours"
+        ),
+        db.CheckConstraint("price_idr >= 0", name="chk_products_price_idr"),
+        db.Index("idx_products_category_id", "category_id"),
+    )
+
+    def __repr__(self):
+        return f"<Product {self.id} {self.sku}>"
