@@ -20,9 +20,11 @@ migrate = Migrate(app, db)
 # Imported after `db` exists, because this route file imports `db` from here.
 import models  # noqa: E402,F401
 from routes.health_routes import health_bp  # noqa: E402
+from routes.user_routes import users_bp  # noqa: E402
 
 app.register_blueprint(products_bp)
 app.register_blueprint(health_bp)
+app.register_blueprint(users_bp)
 
 
 @app.route("/")
