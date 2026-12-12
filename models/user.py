@@ -13,6 +13,8 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     phone_number = db.Column(db.String(20))
     is_active = db.Column(db.Boolean, nullable=False, server_default=db.text("true"))
+    # Added in Checkpoint 2 through a migration. Existing rows get the default.
+    role = db.Column(db.String(20), nullable=False, server_default="customer")
     # Default current timestamp (same as DEFAULT NOW() in schema.sql).
     created_at = db.Column(
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
@@ -21,7 +23,10 @@ class User(db.Model):
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
     )
 
-    __table_args__ = (db.UniqueConstraint("username", name="uq_users_username"),)
+    __table_args__ = (
+        db.UniqueConstraint("username", name="uq_users_username"),
+        db.CheckConstraint("role IN ('customer', 'admin')", name="chk_users_role"),
+    )
 
     def __repr__(self):
-        return f"<User {self.id} {self.email}>"
+        return f"<User {self.id} {self.username}>"
