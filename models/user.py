@@ -1,0 +1,23 @@
+from app import db
+
+
+class User(db.Model):
+    __tablename__ = "users"
+
+    # Python attribute `id` maps to the database column `user_id` (Checkpoint 1 naming).
+    id = db.Column("user_id", db.Integer, primary_key=True)
+    full_name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(255), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    phone_number = db.Column(db.String(20))
+    is_active = db.Column(db.Boolean, nullable=False, server_default=db.text("true"))
+    # Default current timestamp (same as DEFAULT NOW() in schema.sql).
+    created_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
+    )
+
+    def __repr__(self):
+        return f"<User {self.id} {self.email}>"

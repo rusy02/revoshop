@@ -14,6 +14,7 @@ app.json.sort_keys = False
 db = SQLAlchemy(app)
 
 # Imported after `db` exists, because this route file imports `db` from here.
+import models  # noqa: E402,F401
 from routes.health_routes import health_bp  # noqa: E402
 
 app.register_blueprint(products_bp)
