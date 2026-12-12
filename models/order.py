@@ -20,6 +20,9 @@ class Order(db.Model):
     )
     paid_at = db.Column(db.DateTime(timezone=True))
 
+    # Each order belongs to one user.
+    user = db.relationship("User", back_populates="orders")
+
     __table_args__ = (
         db.CheckConstraint(
             "order_status IN ('pending', 'paid', 'cancelled', 'refunded')",

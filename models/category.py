@@ -12,5 +12,8 @@ class Category(db.Model):
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
     )
 
+    # One category has many products.
+    products = db.relationship("Product", back_populates="category")
+
     def __repr__(self):
         return f"<Category {self.id} {self.category_name}>"

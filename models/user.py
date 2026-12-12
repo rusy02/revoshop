@@ -23,6 +23,9 @@ class User(db.Model):
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
     )
 
+    # One user has many orders.
+    orders = db.relationship("Order", back_populates="user")
+
     __table_args__ = (
         db.UniqueConstraint("username", name="uq_users_username"),
         db.CheckConstraint("role IN ('customer', 'admin')", name="chk_users_role"),

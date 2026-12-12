@@ -25,6 +25,9 @@ class Product(db.Model):
         db.DateTime(timezone=True), nullable=False, server_default=db.func.now()
     )
 
+    # Each product belongs to one category.
+    category = db.relationship("Category", back_populates="products")
+
     __table_args__ = (
         db.CheckConstraint(
             "difficulty_level IN ('beginner', 'intermediate', 'advanced')",
