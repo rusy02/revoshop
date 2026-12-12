@@ -1,4 +1,5 @@
 from app import db
+from models.order_item import order_items
 
 
 class Order(db.Model):
@@ -22,6 +23,11 @@ class Order(db.Model):
 
     # Each order belongs to one user.
     user = db.relationship("User", back_populates="orders")
+
+    # Many-to-many: an order can contain many products (through order_items).
+    products = db.relationship(
+        "Product", secondary=order_items, back_populates="orders"
+    )
 
     __table_args__ = (
         db.CheckConstraint(

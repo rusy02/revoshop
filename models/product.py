@@ -1,4 +1,5 @@
 from app import db
+from models.order_item import order_items
 
 
 class Product(db.Model):
@@ -27,6 +28,9 @@ class Product(db.Model):
 
     # Each product belongs to one category.
     category = db.relationship("Category", back_populates="products")
+
+    # Many-to-many: a product can be in many orders (through order_items).
+    orders = db.relationship("Order", secondary=order_items, back_populates="products")
 
     __table_args__ = (
         db.CheckConstraint(
