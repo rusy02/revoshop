@@ -91,3 +91,11 @@ def register_user():
         return jsonify({"error": "Username or email is already registered"}), 409
 
     return jsonify(user_to_dict(user)), 201
+
+
+@users_bp.route("/users/<int:user_id>", methods=["GET"])
+def get_user(user_id):
+    user = db.session.get(User, user_id)
+    if user is None:
+        return jsonify({"error": "User not found"}), 404
+    return jsonify(user_to_dict(user)), 200
