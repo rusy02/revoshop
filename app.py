@@ -1,4 +1,5 @@
 from flask import Flask, jsonify
+from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 
 from config import Config
@@ -12,6 +13,9 @@ app.json.sort_keys = False
 
 # Connect SQLAlchemy to the app (uses SQLALCHEMY_DATABASE_URI from config.py).
 db = SQLAlchemy(app)
+
+# Enable database migrations (adds the `flask db` commands).
+migrate = Migrate(app, db)
 
 # Imported after `db` exists, because this route file imports `db` from here.
 import models  # noqa: E402,F401
