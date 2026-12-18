@@ -191,6 +191,8 @@ A product can appear only once per order (`UNIQUE (order_id, product_id)`). Use 
 
 ## Local Setup Guide
 
+> **Important: setup order.** The migration history starts with an **empty baseline**, because the Checkpoint 1 tables and data come from SQL scripts. On a new machine, run `sql/schema.sql` and `sql/seed.sql` **first** (Step 5), and only then `flask db upgrade` (Step 8). Running `flask db upgrade` on an empty database fails at the `username` migration with `relation "users" does not exist`.
+
 The commands use macOS or Linux syntax.
 
 ### Prerequisites
@@ -366,7 +368,15 @@ Retrieve a user: `curl http://127.0.0.1:5000/users/6` returns the same object. A
 
 ## Database Migrations
 
-The database already existed from Checkpoint 1, so the migration history starts with an empty baseline and evolves the schema from there.
+The database already existed from Checkpoint 1, so the migration history starts with an **empty baseline** and evolves the schema from there. This means a new database must be prepared with the SQL scripts first:
+
+```bash
+psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 -f sql/schema.sql
+psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 --single-transaction -f sql/seed.sql
+flask db upgrade
+```
+
+An alternative design would be a baseline that creates all the tables itself, so `flask db upgrade` could build a database from scratch. That is listed in the Roadmap.
 
 | #   | Revision                       | What it does                                                                                                                                            |
 | --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -497,6 +507,8 @@ Each order's `total_amount_idr` equals the sum of `quantity x unit_price_idr` of
 | Tables are empty after re-running the schema                | Expected. Run the seed again (see "Reset the database")                                                   |
 
 ## Roadmap
+
+- Replace the empty baseline with a migration that creates all tables, so `flask db upgrade` alone can build the database from scratch (the seed data would then need a `username` column).
 
 - Checkpoint 3: full CRUD for products, categories, orders, and authentication, then deployment.
 
