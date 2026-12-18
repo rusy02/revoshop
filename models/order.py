@@ -1,5 +1,8 @@
+from sqlalchemy import select
+
 from app import db
 from models.order_item import order_items
+from utils.serializers import iso, money
 
 
 class Order(db.Model):
@@ -23,7 +26,6 @@ class Order(db.Model):
 
     # Each order belongs to one user.
     user = db.relationship("User", back_populates="orders")
-
     # Many-to-many: an order can contain many products (through order_items).
     products = db.relationship(
         "Product", secondary=order_items, back_populates="orders"
@@ -41,6 +43,42 @@ class Order(db.Model):
         db.CheckConstraint("total_amount_idr >= 0", name="chk_orders_total_amount_idr"),
         db.Index("idx_orders_user_id", "user_id"),
     )
+
+    def items_detail(self):
+        """Order items with product details (read from the order_items association table)."""
+        from models.product import Product  # imported here to avoid a circular import
+
+        rows = db.session.execute(
+            select(order_items.c.quantity, order_items.c.unit_price_idr, Product)
+            .select_from(order_items)
+            .join(Product, Product.id == order_items.c.product_id)
+            .where(order_items.c.order_id == self.id)
+            .order_by(order_items.c.order_item_id)
+        ).all()
+        return [
+            {
+                "product": product.to_dict(),
+                "quantity": quantity,
+                "unit_price_idr": money(unit_price),
+                "line_total_idr": money(quantity * unit_price),
+            }
+            for quantity, unit_price, product in rows
+        ]
+
+    def to_dict(self, include_items=False):
+        data = {
+            "id": self.id,
+            "user_id": self.user_id,
+            "order_number": self.order_number,
+            "order_status": self.order_status,
+            "payment_method": self.payment_method,
+            "total_amount_idr": money(self.total_amount_idr),
+            "ordered_at": iso(self.ordered_at),
+            "paid_at": iso(self.paid_at),
+        }
+        if include_items:
+            data["items"] = self.items_detail()
+        return data
 
     def __repr__(self):
         return f"<Order {self.id} {self.order_number}>"

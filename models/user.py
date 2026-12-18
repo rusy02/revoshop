@@ -1,4 +1,5 @@
 from app import db
+from utils.serializers import iso
 
 
 class User(db.Model):
@@ -30,6 +31,18 @@ class User(db.Model):
         db.UniqueConstraint("username", name="uq_users_username"),
         db.CheckConstraint("role IN ('customer', 'admin')", name="chk_users_role"),
     )
+
+    def to_dict(self):
+        """Public representation of a user. The password hash is never included."""
+        return {
+            "id": self.id,
+            "username": self.username,
+            "full_name": self.full_name,
+            "email": self.email,
+            "role": self.role,
+            "is_active": self.is_active,
+            "created_at": iso(self.created_at),
+        }
 
     def __repr__(self):
         return f"<User {self.id} {self.username}>"

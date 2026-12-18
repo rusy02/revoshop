@@ -1,5 +1,6 @@
 from app import db
 from models.order_item import order_items
+from utils.serializers import iso, money
 
 
 class Product(db.Model):
@@ -28,7 +29,6 @@ class Product(db.Model):
 
     # Each product belongs to one category.
     category = db.relationship("Category", back_populates="products")
-
     # Many-to-many: a product can be in many orders (through order_items).
     orders = db.relationship("Order", secondary=order_items, back_populates="products")
 
@@ -43,6 +43,22 @@ class Product(db.Model):
         db.CheckConstraint("price_idr >= 0", name="chk_products_price_idr"),
         db.Index("idx_products_category_id", "category_id"),
     )
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "category_id": self.category_id,
+            "category_name": self.category.category_name if self.category else None,
+            "product_name": self.product_name,
+            "sku": self.sku,
+            "description": self.description,
+            "difficulty_level": self.difficulty_level,
+            "estimated_duration_hours": self.estimated_duration_hours,
+            "price_idr": money(self.price_idr),
+            "is_active": self.is_active,
+            "created_at": iso(self.created_at),
+            "updated_at": iso(self.updated_at),
+        }
 
     def __repr__(self):
         return f"<Product {self.id} {self.sku}>"

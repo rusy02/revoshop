@@ -1,4 +1,5 @@
 from app import db
+from utils.serializers import iso
 
 
 class Category(db.Model):
@@ -14,6 +15,20 @@ class Category(db.Model):
 
     # One category has many products.
     products = db.relationship("Product", back_populates="category")
+
+    def to_dict(self, include_products=False):
+        data = {
+            "id": self.id,
+            "category_name": self.category_name,
+            "description": self.description,
+            "created_at": iso(self.created_at),
+        }
+        if include_products:
+            data["products"] = [
+                product.to_dict()
+                for product in sorted(self.products, key=lambda item: item.id)
+            ]
+        return data
 
     def __repr__(self):
         return f"<Category {self.id} {self.category_name}>"
