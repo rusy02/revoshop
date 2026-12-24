@@ -1,0 +1,38 @@
+from flask import Blueprint, jsonify
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+
+from app import db
+from models import Category, Product
+from utils.responses import bad_body_error, get_json_object, validation_error
+from utils.validators import validate_category
+
+categories_bp = Blueprint("categories", __name__)
+
+DUPLICATE_NAME_MESSAGE = "A category with this name already exists"
+
+
+def name_in_use(name, exclude_id=None):
+    """True if another category already uses this name (compared without case)."""
+    query = select(Category.id).where(
+        func.lower(Category.category_name) == name.lower()
+    )
+    if exclude_id is not None:
+        query = query.where(Category.id != exclude_id)
+    return db.session.execute(query).first() is not None
+
+
+@categories_bp.route("/categories", methods=["GET"])
+def list_categories():
+    categories = (
+        db.session.execute(select(Category).order_by(Category.id)).scalars().all()
+    )
+    return jsonify([category.to_dict() for category in categories]), 200
+
+
+@categories_bp.route("/categories/<int:category_id>", methods=["GET"])
+def get_category(category_id):
+    category = db.session.get(Category, category_id)
+    if category is None:
+        return jsonify({"error": "Category not found"}), 404
+    return jsonify(category.to_dict(include_products=True)), 200

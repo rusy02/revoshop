@@ -138,3 +138,43 @@ def validate_product(data, partial=False):
         errors["body"] = "Provide at least one field to update"
 
     return clean, errors
+
+
+CATEGORY_FIELDS = ("category_name", "description")
+
+
+def validate_category(data, partial=False):
+    """Validate a category payload and return (clean_data, errors).
+
+    partial=False (POST): category_name is required.
+    partial=True  (PUT):  only the fields that are present are validated.
+    """
+    clean, errors = {}, {}
+
+    for field in data:
+        if field not in CATEGORY_FIELDS:
+            errors[field] = "Unknown field"
+
+    if not partial and "category_name" not in data:
+        errors["category_name"] = "This field is required"
+
+    if "category_name" in data:
+        value = clean_str(data["category_name"])
+        if not value or len(value) > 100:
+            errors["category_name"] = "Must be between 1 and 100 characters"
+        else:
+            clean["category_name"] = value
+
+    if "description" in data:
+        value = data["description"]
+        if value is None:
+            clean["description"] = None
+        elif isinstance(value, str) and len(value) <= 5000:
+            clean["description"] = value.strip() or None
+        else:
+            errors["description"] = "Must be text of at most 5000 characters, or null"
+
+    if partial and not clean and not errors:
+        errors["body"] = "Provide at least one field to update"
+
+    return clean, errors

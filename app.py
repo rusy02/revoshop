@@ -18,6 +18,7 @@ migrate = Migrate(app, db)
 
 # Imported after `db` exists, because these modules import `db` from this file.
 import models  # noqa: E402,F401
+from routes.category_routes import categories_bp  # noqa: E402
 from routes.error_handlers import errors_bp  # noqa: E402
 from routes.health_routes import health_bp  # noqa: E402
 from routes.product_routes import products_bp  # noqa: E402
@@ -26,6 +27,7 @@ from routes.user_routes import users_bp  # noqa: E402
 app.register_blueprint(errors_bp)
 app.register_blueprint(health_bp)
 app.register_blueprint(products_bp)
+app.register_blueprint(categories_bp)
 app.register_blueprint(users_bp)
 
 
