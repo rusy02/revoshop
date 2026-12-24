@@ -1,11 +1,25 @@
 from flask import Blueprint, jsonify
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app import db
-from models import Product
+from models import Category, Order, Product, order_items
+from utils.responses import bad_body_error, get_json_object, validation_error
+from utils.validators import validate_product
 
 products_bp = Blueprint("products", __name__)
+
+# An order is "active" while it is waiting for payment or has been paid.
+ACTIVE_ORDER_STATUSES = ("pending", "paid")
+
+
+def sku_in_use(sku, exclude_id=None):
+    """True if another product already uses this SKU."""
+    query = select(Product.id).where(Product.sku == sku)
+    if exclude_id is not None:
+        query = query.where(Product.id != exclude_id)
+    return db.session.execute(query).first() is not None
 
 
 @products_bp.route("/products", methods=["GET"])
@@ -27,3 +41,30 @@ def get_product(product_id):
     if product is None:
         return jsonify({"error": "Product not found"}), 404
     return jsonify(product.to_dict()), 200
+
+
+@products_bp.route("/products", methods=["POST"])
+def create_product():
+    data = get_json_object()
+    if data is None:
+        return bad_body_error()
+
+    clean, errors = validate_product(data)
+    if errors:
+        return validation_error(errors)
+
+    # Checks that need the database.
+    if db.session.get(Category, clean["category_id"]) is None:
+        return validation_error({"category_id": "Category does not exist"})
+    if sku_in_use(clean["sku"]):
+        return jsonify({"error": "SKU is already used by another product"}), 409
+
+    product = Product(**clean)
+    db.session.add(product)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "SKU is already used by another product"}), 409
+
+    return jsonify(product.to_dict()), 201
