@@ -262,3 +262,109 @@ def validate_user(data):
                 clean["phone_number"] = text
 
     return clean, errors
+
+
+PAYMENT_METHODS = ("bank_transfer", "qris", "e_wallet", "credit_card")
+ORDER_STATUSES = ("pending", "paid", "cancelled", "refunded")
+ORDER_FIELDS = ("user_id", "payment_method", "items")
+ORDER_UPDATE_FIELDS = ("order_status", "payment_method")
+MAX_ITEMS_PER_ORDER = 50
+MAX_QUANTITY_PER_ITEM = 100
+
+
+def validate_order(data):
+    """Validate a new order and return (clean_data, errors).
+
+    clean_data["items"] is a list of (product_id, quantity) tuples.
+    The same product listed twice is merged into one item (quantities are added).
+    """
+    clean, errors = {}, {}
+
+    for field in data:
+        if field not in ORDER_FIELDS:
+            errors[field] = "Unknown field"
+
+    for field in ORDER_FIELDS:
+        if field not in data:
+            errors[field] = "This field is required"
+
+    if "user_id" in data:
+        value = parse_int(data["user_id"])
+        if value is None or value < 1:
+            errors["user_id"] = "Must be a positive whole number"
+        else:
+            clean["user_id"] = value
+
+    if "payment_method" in data:
+        value = clean_str(data["payment_method"]).lower()
+        if value not in PAYMENT_METHODS:
+            errors["payment_method"] = "Must be one of: " + ", ".join(PAYMENT_METHODS)
+        else:
+            clean["payment_method"] = value
+
+    if "items" in data:
+        items = data["items"]
+        if not isinstance(items, list) or not items:
+            errors["items"] = "Must be a non-empty list of {product_id, quantity}"
+        elif len(items) > MAX_ITEMS_PER_ORDER:
+            errors["items"] = f"At most {MAX_ITEMS_PER_ORDER} items per order"
+        else:
+            merged = {}  # product_id -> quantity
+            items_are_valid = True
+            for index, item in enumerate(items):
+                if not isinstance(item, dict):
+                    errors[f"items[{index}]"] = (
+                        "Must be an object with product_id and quantity"
+                    )
+                    items_are_valid = False
+                    continue
+                for key in item:
+                    if key not in ("product_id", "quantity"):
+                        errors[f"items[{index}].{key}"] = "Unknown field"
+                        items_are_valid = False
+                product_id = parse_int(item.get("product_id"))
+                quantity = parse_int(item.get("quantity"))
+                if product_id is None or product_id < 1:
+                    errors[f"items[{index}].product_id"] = (
+                        "Must be a positive whole number"
+                    )
+                    items_are_valid = False
+                if quantity is None or not 1 <= quantity <= MAX_QUANTITY_PER_ITEM:
+                    errors[f"items[{index}].quantity"] = (
+                        f"Must be a whole number between 1 and {MAX_QUANTITY_PER_ITEM}"
+                    )
+                    items_are_valid = False
+                if items_are_valid:
+                    merged[product_id] = merged.get(product_id, 0) + quantity
+            if items_are_valid:
+                clean["items"] = list(merged.items())
+
+    return clean, errors
+
+
+def validate_order_update(data):
+    """Validate an order update (order_status and/or payment_method) and return (clean_data, errors)."""
+    clean, errors = {}, {}
+
+    for field in data:
+        if field not in ORDER_UPDATE_FIELDS:
+            errors[field] = "Unknown field"
+
+    if "order_status" in data:
+        value = clean_str(data["order_status"]).lower()
+        if value not in ORDER_STATUSES:
+            errors["order_status"] = "Must be one of: " + ", ".join(ORDER_STATUSES)
+        else:
+            clean["order_status"] = value
+
+    if "payment_method" in data:
+        value = clean_str(data["payment_method"]).lower()
+        if value not in PAYMENT_METHODS:
+            errors["payment_method"] = "Must be one of: " + ", ".join(PAYMENT_METHODS)
+        else:
+            clean["payment_method"] = value
+
+    if not clean and not errors:
+        errors["body"] = "Provide order_status and/or payment_method"
+
+    return clean, errors

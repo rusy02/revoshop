@@ -1,0 +1,201 @@
+from decimal import Decimal
+
+import pytest
+
+REMOVE = object()  # marker: remove this field from the payload
+
+
+def build_payload(user_id, product_id, **changes):
+    """A valid order payload. Pass field=value to change a field, or field=REMOVE to drop it."""
+    payload = {
+        "user_id": user_id,
+        "payment_method": "qris",
+        "items": [{"product_id": product_id, "quantity": 2}],
+    }
+    for field, value in changes.items():
+        if value is REMOVE:
+            payload.pop(field, None)
+        else:
+            payload[field] = value
+    return payload
+
+
+# ---------- POST /orders ----------
+
+
+def test_create_order_success(client, make_user, make_product):
+    user = make_user()
+    first = make_product(price_idr=Decimal("100000.00"))
+    second = make_product(price_idr=Decimal("250000.00"))
+    payload = {
+        "user_id": user["id"],
+        "payment_method": "QRIS",
+        "items": [
+            {"product_id": first["id"], "quantity": 2},
+            {"product_id": second["id"], "quantity": 1},
+        ],
+    }
+    response = client.post("/orders", json=payload)
+    body = response.get_json()
+    assert response.status_code == 201
+    assert body["user_id"] == user["id"]
+    assert body["order_status"] == "pending"
+    assert body["payment_method"] == "qris"
+    assert (
+        body["total_amount_idr"] == 450000.0
+    )  # 2 x 100000 + 1 x 250000, calculated by the server
+    assert body["paid_at"] is None
+    assert body["order_number"].startswith("RVS-")
+    assert body["order_number"].endswith(f"-{body['id']:04d}")
+    assert [item["quantity"] for item in body["items"]] == [2, 1]
+    assert body["items"][0]["line_total_idr"] == 200000.0
+    # The new order can be fetched afterwards.
+    assert client.get(f"/orders/{body['id']}").status_code == 200
+
+
+def test_create_order_keeps_the_price_from_purchase_time(
+    client, make_user, make_product
+):
+    user = make_user()
+    product = make_product(price_idr=Decimal("100000.00"))
+    order = client.post(
+        "/orders", json=build_payload(user["id"], product["id"])
+    ).get_json()
+    # The product gets more expensive after the purchase.
+    assert (
+        client.put(f"/products/{product['id']}", json={"price_idr": 999000}).status_code
+        == 200
+    )
+    body = client.get(f"/orders/{order['id']}").get_json()
+    assert body["items"][0]["unit_price_idr"] == 100000.0
+    assert body["total_amount_idr"] == 200000.0
+
+
+def test_create_order_merges_the_same_product_listed_twice(
+    client, make_user, make_product
+):
+    user = make_user()
+    product = make_product(price_idr=Decimal("100000.00"))
+    items = [
+        {"product_id": product["id"], "quantity": 1},
+        {"product_id": product["id"], "quantity": 2},
+    ]
+    response = client.post(
+        "/orders", json=build_payload(user["id"], product["id"], items=items)
+    )
+    body = response.get_json()
+    assert response.status_code == 201
+    assert len(body["items"]) == 1
+    assert body["items"][0]["quantity"] == 3
+    assert body["total_amount_idr"] == 300000.0
+
+
+INVALID_ORDER_CASES = [
+    pytest.param({"user_id": REMOVE}, "user_id", id="missing user_id"),
+    pytest.param({"user_id": "abc"}, "user_id", id="user_id is text"),
+    pytest.param(
+        {"payment_method": REMOVE}, "payment_method", id="missing payment method"
+    ),
+    pytest.param(
+        {"payment_method": "cash"}, "payment_method", id="unknown payment method"
+    ),
+    pytest.param({"items": REMOVE}, "items", id="missing items"),
+    pytest.param({"items": []}, "items", id="empty items"),
+    pytest.param({"items": "one"}, "items", id="items is not a list"),
+    pytest.param({"items": [5]}, "items[0]", id="item is not an object"),
+    pytest.param(
+        {"items": [{"product_id": 1, "quantity": 0}]},
+        "items[0].quantity",
+        id="quantity zero",
+    ),
+    pytest.param(
+        {"items": [{"product_id": 1, "quantity": 101}]},
+        "items[0].quantity",
+        id="quantity too large",
+    ),
+    pytest.param(
+        {"items": [{"product_id": 1, "quantity": "many"}]},
+        "items[0].quantity",
+        id="quantity is text",
+    ),
+    pytest.param(
+        {"items": [{"product_id": 0, "quantity": 1}]},
+        "items[0].product_id",
+        id="product_id zero",
+    ),
+    pytest.param(
+        {"items": [{"product_id": 1, "quantity": 1, "price": 1}]},
+        "items[0].price",
+        id="unknown item field",
+    ),
+    pytest.param({"status": "paid"}, "status", id="unknown field"),
+    pytest.param(
+        {"items": [{"product_id": n, "quantity": 1} for n in range(1, 52)]},
+        "items",
+        id="too many items",
+    ),
+]
+
+
+@pytest.mark.parametrize("changes, bad_field", INVALID_ORDER_CASES)
+def test_create_order_validation_errors(
+    client, make_user, make_product, changes, bad_field
+):
+    user = make_user()
+    product = make_product()
+    payload = build_payload(user["id"], product["id"])
+    for field, value in changes.items():
+        if value is REMOVE:
+            payload.pop(field, None)
+        else:
+            payload[field] = value
+    response = client.post("/orders", json=payload)
+    body = response.get_json()
+    assert response.status_code == 400
+    assert body["error"] == "Validation failed"
+    assert bad_field in body["errors"]
+
+
+def test_create_order_unknown_user(client, make_product):
+    product = make_product()
+    response = client.post("/orders", json=build_payload(9999, product["id"]))
+    assert response.status_code == 400
+    assert response.get_json()["errors"] == {"user_id": "User does not exist"}
+
+
+def test_create_order_inactive_user(client, make_user, make_product):
+    user = make_user(is_active=False)
+    product = make_product()
+    response = client.post("/orders", json=build_payload(user["id"], product["id"]))
+    assert response.status_code == 400
+    assert response.get_json()["errors"] == {"user_id": "User account is inactive"}
+
+
+def test_create_order_unknown_product(client, make_user):
+    user = make_user()
+    response = client.post("/orders", json=build_payload(user["id"], 9999))
+    assert response.status_code == 400
+    assert "Unknown product ids" in response.get_json()["errors"]["items"]
+
+
+def test_create_order_product_not_for_sale(client, make_user, make_product):
+    user = make_user()
+    product = make_product(is_active=False)
+    response = client.post("/orders", json=build_payload(user["id"], product["id"]))
+    assert response.status_code == 400
+    assert "not for sale" in response.get_json()["errors"]["items"]
+
+
+@pytest.mark.parametrize(
+    "request_kwargs",
+    [
+        pytest.param(
+            {"data": "not json", "content_type": "text/plain"}, id="plain text"
+        ),
+        pytest.param({"json": [1, 2, 3]}, id="json list"),
+    ],
+)
+def test_create_order_requires_json_object(client, request_kwargs):
+    response = client.post("/orders", **request_kwargs)
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Request body must be a JSON object"}

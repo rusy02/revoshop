@@ -22,6 +22,7 @@ from routes.auth_routes import auth_bp  # noqa: E402
 from routes.category_routes import categories_bp  # noqa: E402
 from routes.error_handlers import errors_bp  # noqa: E402
 from routes.health_routes import health_bp  # noqa: E402
+from routes.order_routes import orders_bp  # noqa: E402
 from routes.product_routes import products_bp  # noqa: E402
 from routes.user_routes import users_bp  # noqa: E402
 
@@ -31,6 +32,7 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(products_bp)
 app.register_blueprint(categories_bp)
 app.register_blueprint(users_bp)
+app.register_blueprint(orders_bp)
 
 
 @app.route("/")
