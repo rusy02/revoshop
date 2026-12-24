@@ -18,6 +18,30 @@ WIB = timezone(timedelta(hours=7))  # order numbers use the Jakarta date
 ALLOWED_STATUS_CHANGES = {"pending": ("paid", "cancelled"), "paid": ("refunded",)}
 
 
+@orders_bp.route("/orders", methods=["GET"])
+def list_orders():
+    """The orders of one user (the client sends ?user_id=...), newest first."""
+    raw_user_id = request.args.get("user_id")
+    if raw_user_id is None:
+        return validation_error({"user_id": "Query parameter user_id is required"})
+    user_id = parse_int(raw_user_id)
+    if user_id is None or user_id < 1:
+        return validation_error({"user_id": "Must be a positive whole number"})
+    if db.session.get(User, user_id) is None:
+        return jsonify({"error": "User not found"}), 404
+
+    orders = (
+        db.session.execute(
+            select(Order)
+            .where(Order.user_id == user_id)
+            .order_by(Order.ordered_at.desc(), Order.id.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return jsonify([order.to_dict() for order in orders]), 200
+
+
 @orders_bp.route("/orders/<int:order_id>", methods=["GET"])
 def get_order(order_id):
     order = db.session.get(Order, order_id)

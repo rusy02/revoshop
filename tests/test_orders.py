@@ -20,6 +20,88 @@ def build_payload(user_id, product_id, **changes):
     return payload
 
 
+# ---------- GET /orders and GET /orders/<id> ----------
+
+
+def test_list_orders_of_a_user_newest_first(
+    client, make_user, make_product, make_order
+):
+    user = make_user()
+    other_user = make_user()
+    product = make_product()
+    first = make_order([(product["id"], 1)], user_id=user["id"])
+    second = make_order([(product["id"], 2)], user_id=user["id"])
+    make_order([(product["id"], 1)], user_id=other_user["id"])  # must not appear
+    response = client.get(f"/orders?user_id={user['id']}")
+    body = response.get_json()
+    assert response.status_code == 200
+    assert [order["id"] for order in body] == [second["id"], first["id"]]
+    assert all(order["user_id"] == user["id"] for order in body)
+
+
+def test_list_orders_for_a_user_without_orders(client, make_user):
+    user = make_user()
+    response = client.get(f"/orders?user_id={user['id']}")
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
+@pytest.mark.parametrize(
+    "query, expected_message",
+    [
+        pytest.param("", "Query parameter user_id is required", id="missing user_id"),
+        pytest.param(
+            "?user_id=abc", "Must be a positive whole number", id="user_id is text"
+        ),
+        pytest.param(
+            "?user_id=0", "Must be a positive whole number", id="user_id is zero"
+        ),
+    ],
+)
+def test_list_orders_requires_a_valid_user_id(client, query, expected_message):
+    response = client.get(f"/orders{query}")
+    body = response.get_json()
+    assert response.status_code == 400
+    assert body["errors"]["user_id"] == expected_message
+
+
+def test_list_orders_unknown_user(client):
+    response = client.get("/orders?user_id=9999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "User not found"}
+
+
+def test_get_order_with_items_and_product_details(client, make_product, make_order):
+    first = make_product(price_idr=Decimal("100000.00"))
+    second = make_product(price_idr=Decimal("250000.00"))
+    order = make_order([(first["id"], 2), (second["id"], 1)])
+    response = client.get(f"/orders/{order['id']}")
+    body = response.get_json()
+    assert response.status_code == 200
+    assert body["id"] == order["id"]
+    assert body["total_amount_idr"] == 450000.0
+    assert [item["product"]["id"] for item in body["items"]] == [
+        first["id"],
+        second["id"],
+    ]
+    assert body["items"][0]["product"]["sku"] == first["sku"]
+    assert body["items"][0]["quantity"] == 2
+    assert body["items"][0]["unit_price_idr"] == 100000.0
+    assert body["items"][0]["line_total_idr"] == 200000.0
+
+
+def test_get_order_not_found(client):
+    response = client.get("/orders/9999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Order not found"}
+
+
+def test_get_order_with_invalid_id_returns_json_404(client):
+    response = client.get("/orders/abc")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Resource not found"}
+
+
 # ---------- POST /orders ----------
 
 
