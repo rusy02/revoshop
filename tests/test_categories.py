@@ -209,3 +209,30 @@ def test_update_category_can_change_the_case_of_its_own_name(client, make_catego
     )
     assert response.status_code == 200
     assert response.get_json()["category_name"] == "case test"
+
+
+# ---------- DELETE /categories/<id> ----------
+
+
+def test_delete_category_success(client, make_category):
+    category = make_category()
+    response = client.delete(f"/categories/{category['id']}")
+    assert response.status_code == 200
+    assert response.get_json() == {"message": "Category deleted", "id": category["id"]}
+    assert client.get(f"/categories/{category['id']}").status_code == 404
+
+
+def test_delete_category_not_found(client):
+    response = client.delete("/categories/9999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Category not found"}
+
+
+def test_delete_category_blocked_when_it_has_products(client, make_product):
+    product = make_product()
+    response = client.delete(f"/categories/{product['category_id']}")
+    assert response.status_code == 409
+    assert "still has 1 product" in response.get_json()["error"]
+    # Both the category and its product are still there.
+    assert client.get(f"/categories/{product['category_id']}").status_code == 200
+    assert client.get(f"/products/{product['id']}").status_code == 200

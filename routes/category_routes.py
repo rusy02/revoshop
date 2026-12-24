@@ -92,3 +92,39 @@ def update_category(category_id):
         return jsonify({"error": DUPLICATE_NAME_MESSAGE}), 409
 
     return jsonify(category.to_dict()), 200
+
+
+@categories_bp.route("/categories/<int:category_id>", methods=["DELETE"])
+def delete_category(category_id):
+    category = db.session.get(Category, category_id)
+    if category is None:
+        return jsonify({"error": "Category not found"}), 404
+
+    product_count = db.session.scalar(
+        select(func.count(Product.id)).where(Product.category_id == category.id)
+    )
+    if product_count:
+        return (
+            jsonify(
+                {
+                    "error": f"Cannot delete: the category still has {product_count} product(s)"
+                }
+            ),
+            409,
+        )
+
+    db.session.delete(category)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return (
+            jsonify(
+                {
+                    "error": "Cannot delete: the category is still referenced by other records"
+                }
+            ),
+            409,
+        )
+
+    return jsonify({"message": "Category deleted", "id": category_id}), 200
