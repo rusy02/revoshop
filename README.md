@@ -91,7 +91,7 @@ revoshop-postgresql-database/
 
 ### Entity Relationship Diagram
 
-![RevoShop ERD](docs/images/03-erd-diagram.png)
+![RevoShop ERD](docs/images/checkpoint-1/03-erd-diagram.png)
 
 The diagram shows the Checkpoint 1 schema. Checkpoint 2 adds `users.username` and `users.role` through migrations (see [Database Migrations](#database-migrations)).
 
@@ -207,7 +207,7 @@ psql --version
 
 Expected output: `psql (PostgreSQL) 16.x`
 
-![psql version](docs/images/01-psql-version.png)
+![psql version](docs/images/checkpoint-1/01-psql-version.png)
 
 ### Step 2: Verify the `postgres` superuser password
 
@@ -224,7 +224,7 @@ Enter the password of the `postgres` superuser when asked (typing is invisible).
 3. Type `revoshop_db`, keep the owner as `postgres`, and click **Save**.
 4. Expand **Databases** and confirm that `revoshop_db` appears in the server tree.
 
-![pgAdmin server tree](docs/images/02-pgadmin-server-tree.png)
+![pgAdmin server tree](docs/images/checkpoint-1/02-pgadmin-server-tree.png)
 
 Command-line alternative: `psql -h localhost -U postgres -c "CREATE DATABASE revoshop_db;"`
 
