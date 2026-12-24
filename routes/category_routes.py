@@ -36,3 +36,59 @@ def get_category(category_id):
     if category is None:
         return jsonify({"error": "Category not found"}), 404
     return jsonify(category.to_dict(include_products=True)), 200
+
+
+@categories_bp.route("/categories", methods=["POST"])
+def create_category():
+    data = get_json_object()
+    if data is None:
+        return bad_body_error()
+
+    clean, errors = validate_category(data)
+    if errors:
+        return validation_error(errors)
+
+    if name_in_use(clean["category_name"]):
+        return jsonify({"error": DUPLICATE_NAME_MESSAGE}), 409
+
+    category = Category(**clean)
+    db.session.add(category)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": DUPLICATE_NAME_MESSAGE}), 409
+
+    return jsonify(category.to_dict()), 201
+
+
+@categories_bp.route("/categories/<int:category_id>", methods=["PUT"])
+def update_category(category_id):
+    category = db.session.get(Category, category_id)
+    if category is None:
+        return jsonify({"error": "Category not found"}), 404
+
+    data = get_json_object()
+    if data is None:
+        return bad_body_error()
+
+    # partial=True: only the fields that are sent are validated and updated.
+    clean, errors = validate_category(data, partial=True)
+    if errors:
+        return validation_error(errors)
+
+    if "category_name" in clean and name_in_use(
+        clean["category_name"], exclude_id=category.id
+    ):
+        return jsonify({"error": DUPLICATE_NAME_MESSAGE}), 409
+
+    for field, value in clean.items():
+        setattr(category, field, value)
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": DUPLICATE_NAME_MESSAGE}), 409
+
+    return jsonify(category.to_dict()), 200
