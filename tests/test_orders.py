@@ -281,3 +281,149 @@ def test_create_order_requires_json_object(client, request_kwargs):
     response = client.post("/orders", **request_kwargs)
     assert response.status_code == 400
     assert response.get_json() == {"error": "Request body must be a JSON object"}
+
+
+# ---------- PUT /orders/<id> ----------
+
+
+def test_update_order_to_paid_sets_paid_at(client, make_product, make_order):
+    product = make_product()
+    order = make_order([(product["id"], 1)])
+    response = client.put(f"/orders/{order['id']}", json={"order_status": "paid"})
+    body = response.get_json()
+    assert response.status_code == 200
+    assert body["order_status"] == "paid"
+    assert body["paid_at"] is not None
+    assert body["items"]  # the response includes the order items
+
+
+def test_update_order_pending_to_cancelled(client, make_product, make_order):
+    product = make_product()
+    order = make_order([(product["id"], 1)])
+    response = client.put(f"/orders/{order['id']}", json={"order_status": "cancelled"})
+    body = response.get_json()
+    assert response.status_code == 200
+    assert body["order_status"] == "cancelled"
+    assert body["paid_at"] is None
+
+
+def test_update_order_paid_to_refunded(client, make_product, make_order):
+    product = make_product()
+    order = make_order([(product["id"], 1)], status="paid")
+    response = client.put(f"/orders/{order['id']}", json={"order_status": "refunded"})
+    assert response.status_code == 200
+    assert response.get_json()["order_status"] == "refunded"
+
+
+@pytest.mark.parametrize(
+    "current, attempted",
+    [
+        pytest.param("cancelled", "paid", id="cancelled to paid"),
+        pytest.param("refunded", "paid", id="refunded to paid"),
+        pytest.param("paid", "cancelled", id="paid to cancelled"),
+        pytest.param("pending", "refunded", id="pending to refunded"),
+    ],
+)
+def test_update_order_rejects_invalid_status_changes(
+    client, make_product, make_order, current, attempted
+):
+    product = make_product()
+    order = make_order([(product["id"], 1)], status=current)
+    response = client.put(f"/orders/{order['id']}", json={"order_status": attempted})
+    assert response.status_code == 409
+    assert response.get_json() == {
+        "error": f"Cannot change an order from '{current}' to '{attempted}'"
+    }
+
+
+def test_update_order_payment_method_while_pending(client, make_product, make_order):
+    product = make_product()
+    order = make_order([(product["id"], 1)], payment_method="qris")
+    response = client.put(f"/orders/{order['id']}", json={"payment_method": "E_Wallet"})
+    assert response.status_code == 200
+    assert response.get_json()["payment_method"] == "e_wallet"
+
+
+def test_update_order_payment_method_after_payment_is_blocked(
+    client, make_product, make_order
+):
+    product = make_product()
+    order = make_order([(product["id"], 1)], status="paid", payment_method="qris")
+    response = client.put(f"/orders/{order['id']}", json={"payment_method": "e_wallet"})
+    assert response.status_code == 409
+    assert "only be changed while the order is pending" in response.get_json()["error"]
+
+
+def test_update_order_with_the_same_status_changes_nothing(
+    client, make_product, make_order
+):
+    product = make_product()
+    order = make_order([(product["id"], 1)])
+    response = client.put(f"/orders/{order['id']}", json={"order_status": "pending"})
+    assert response.status_code == 200
+    assert response.get_json()["order_status"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "payload, bad_field",
+    [
+        pytest.param({"order_status": "shipped"}, "order_status", id="unknown status"),
+        pytest.param(
+            {"payment_method": "cash"}, "payment_method", id="unknown payment method"
+        ),
+        pytest.param({}, "body", id="empty body"),
+        pytest.param(
+            {"total_amount_idr": 1}, "total_amount_idr", id="cannot change the total"
+        ),
+    ],
+)
+def test_update_order_validation_errors(
+    client, make_product, make_order, payload, bad_field
+):
+    product = make_product()
+    order = make_order([(product["id"], 1)])
+    response = client.put(f"/orders/{order['id']}", json=payload)
+    body = response.get_json()
+    assert response.status_code == 400
+    assert body["error"] == "Validation failed"
+    assert bad_field in body["errors"]
+
+
+def test_update_order_not_found(client):
+    response = client.put("/orders/9999", json={"order_status": "paid"})
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Order not found"}
+
+
+def test_update_order_requires_json_object(client, make_product, make_order):
+    product = make_product()
+    order = make_order([(product["id"], 1)])
+    response = client.put(
+        f"/orders/{order['id']}", data="not json", content_type="text/plain"
+    )
+    assert response.status_code == 400
+    assert response.get_json() == {"error": "Request body must be a JSON object"}
+
+
+# ---------- DELETE /orders/<id> ----------
+
+
+def test_delete_order_removes_the_order_and_its_items(client, make_product, make_order):
+    product = make_product()
+    order = make_order([(product["id"], 1)], status="paid")
+    # While the paid order exists, the product cannot be deleted.
+    assert client.delete(f"/products/{product['id']}").status_code == 409
+
+    response = client.delete(f"/orders/{order['id']}")
+    assert response.status_code == 200
+    assert response.get_json() == {"message": "Order deleted", "id": order["id"]}
+    assert client.get(f"/orders/{order['id']}").status_code == 404
+    # The product is still there, and now it can be deleted because its order items are gone.
+    assert client.get(f"/products/{product['id']}").status_code == 200
+    assert client.delete(f"/products/{product['id']}").status_code == 200
+
+
+def test_delete_order_not_found(client):
+    response = client.delete("/orders/9999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Order not found"}

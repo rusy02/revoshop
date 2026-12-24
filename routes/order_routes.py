@@ -130,3 +130,79 @@ def create_order():
         )
 
     return jsonify(order.to_dict(include_items=True)), 201
+
+
+@orders_bp.route("/orders/<int:order_id>", methods=["PUT"])
+def update_order(order_id):
+    order = db.session.get(Order, order_id)
+    if order is None:
+        return jsonify({"error": "Order not found"}), 404
+
+    data = get_json_object()
+    if data is None:
+        return bad_body_error()
+
+    clean, errors = validate_order_update(data)
+    if errors:
+        return validation_error(errors)
+
+    new_status = clean.get("order_status")
+    status_changes = new_status is not None and new_status != order.order_status
+    if status_changes and new_status not in ALLOWED_STATUS_CHANGES.get(
+        order.order_status, ()
+    ):
+        return (
+            jsonify(
+                {
+                    "error": f"Cannot change an order from '{order.order_status}' to '{new_status}'"
+                }
+            ),
+            409,
+        )
+
+    new_method = clean.get("payment_method")
+    if (
+        new_method is not None
+        and new_method != order.payment_method
+        and order.order_status != "pending"
+    ):
+        return (
+            jsonify(
+                {
+                    "error": "The payment method can only be changed while the order is pending"
+                }
+            ),
+            409,
+        )
+
+    if new_method is not None:
+        order.payment_method = new_method
+    if status_changes:
+        order.order_status = new_status
+        if new_status == "paid":
+            order.paid_at = db.func.now()
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "The order could not be updated"}), 409
+
+    return jsonify(order.to_dict(include_items=True)), 200
+
+
+@orders_bp.route("/orders/<int:order_id>", methods=["DELETE"])
+def delete_order(order_id):
+    order = db.session.get(Order, order_id)
+    if order is None:
+        return jsonify({"error": "Order not found"}), 404
+
+    # The order's items are removed together with it (the foreign key is ON DELETE CASCADE).
+    db.session.delete(order)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "The order could not be deleted"}), 409
+
+    return jsonify({"message": "Order deleted", "id": order_id}), 200
