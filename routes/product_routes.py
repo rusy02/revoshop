@@ -68,3 +68,39 @@ def create_product():
         return jsonify({"error": "SKU is already used by another product"}), 409
 
     return jsonify(product.to_dict()), 201
+
+
+@products_bp.route("/products/<int:product_id>", methods=["PUT"])
+def update_product(product_id):
+    product = db.session.get(Product, product_id)
+    if product is None:
+        return jsonify({"error": "Product not found"}), 404
+
+    data = get_json_object()
+    if data is None:
+        return bad_body_error()
+
+    # partial=True: only the fields that are sent are validated and updated.
+    clean, errors = validate_product(data, partial=True)
+    if errors:
+        return validation_error(errors)
+
+    if (
+        "category_id" in clean
+        and db.session.get(Category, clean["category_id"]) is None
+    ):
+        return validation_error({"category_id": "Category does not exist"})
+    if "sku" in clean and sku_in_use(clean["sku"], exclude_id=product.id):
+        return jsonify({"error": "SKU is already used by another product"}), 409
+
+    for field, value in clean.items():
+        setattr(product, field, value)
+    product.updated_at = db.func.now()
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "SKU is already used by another product"}), 409
+
+    return jsonify(product.to_dict()), 200

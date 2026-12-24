@@ -146,3 +146,70 @@ def test_create_product_requires_json_object(client, request_kwargs):
     response = client.post("/products", **request_kwargs)
     assert response.status_code == 400
     assert response.get_json() == {"error": "Request body must be a JSON object"}
+
+
+# ---------- PUT /products/<id> ----------
+
+
+def test_update_product_success(client, make_product):
+    product = make_product(price_idr=Decimal("100000.00"))
+    response = client.put(
+        f"/products/{product['id']}",
+        json={"price_idr": 249000.5, "product_name": "Renamed Product"},
+    )
+    body = response.get_json()
+    assert response.status_code == 200
+    assert body["price_idr"] == 249000.5
+    assert body["product_name"] == "Renamed Product"
+    assert body["sku"] == product["sku"]  # fields that were not sent stay the same
+    assert datetime.fromisoformat(body["updated_at"]) > datetime.fromisoformat(
+        body["created_at"]
+    )
+    # The change is stored.
+    assert client.get(f"/products/{product['id']}").get_json()["price_idr"] == 249000.5
+
+
+def test_update_product_not_found(client):
+    response = client.put("/products/9999", json={"price_idr": 1000})
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Product not found"}
+
+
+@pytest.mark.parametrize(
+    "payload, bad_field",
+    [
+        pytest.param({"price_idr": -5}, "price_idr", id="negative price"),
+        pytest.param({}, "body", id="empty body"),
+        pytest.param({"price": 1000}, "price", id="unknown field"),
+    ],
+)
+def test_update_product_validation_errors(client, make_product, payload, bad_field):
+    product = make_product()
+    response = client.put(f"/products/{product['id']}", json=payload)
+    body = response.get_json()
+    assert response.status_code == 400
+    assert body["error"] == "Validation failed"
+    assert bad_field in body["errors"]
+
+
+def test_update_product_unknown_category(client, make_product):
+    product = make_product()
+    response = client.put(f"/products/{product['id']}", json={"category_id": 9999})
+    assert response.status_code == 400
+    assert "category_id" in response.get_json()["errors"]
+
+
+def test_update_product_duplicate_sku(client, make_product):
+    make_product(sku="TAKEN-001")
+    other = make_product(sku="OTHER-001")
+    response = client.put(f"/products/{other['id']}", json={"sku": "taken-001"})
+    assert response.status_code == 409
+
+
+def test_update_product_can_keep_its_own_sku(client, make_product):
+    product = make_product(sku="KEEP-001")
+    response = client.put(
+        f"/products/{product['id']}", json={"sku": "keep-001", "price_idr": 175000}
+    )
+    assert response.status_code == 200
+    assert response.get_json()["sku"] == "KEEP-001"
