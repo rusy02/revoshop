@@ -178,3 +178,87 @@ def validate_category(data, partial=False):
         errors["body"] = "Provide at least one field to update"
 
     return clean, errors
+
+
+USER_FIELDS = ("username", "email", "password", "full_name", "phone_number")
+USER_REQUIRED = ("username", "email", "password")
+
+
+def is_valid_email(value):
+    """Very small email check: one '@', text before it, and a dot inside the domain."""
+    local, separator, domain = value.partition("@")
+    return (
+        separator == "@"
+        and bool(local)
+        and "@" not in domain
+        and " " not in value
+        and "." in domain
+        and not domain.startswith(".")
+        and not domain.endswith(".")
+    )
+
+
+def validate_user(data):
+    """Validate a registration payload and return (clean_data, errors).
+
+    Unknown fields are rejected, so nobody can set their own role while registering.
+    """
+    clean, errors = {}, {}
+
+    for field in data:
+        if field not in USER_FIELDS:
+            errors[field] = "Unknown field"
+
+    for field in USER_REQUIRED:
+        if field not in data:
+            errors[field] = "This field is required"
+
+    if "username" in data:
+        value = clean_str(data["username"]).lower()
+        allowed = value.isascii() and all(
+            char.isalnum() or char in "_.-" for char in value
+        )
+        if not 3 <= len(value) <= 50 or not allowed:
+            errors["username"] = (
+                "Must be 3 to 50 characters: letters, numbers, underscore, dot, or hyphen"
+            )
+        else:
+            clean["username"] = value
+
+    if "email" in data:
+        value = clean_str(data["email"]).lower()
+        if len(value) > 255 or not is_valid_email(value):
+            errors["email"] = "Must be a valid email address"
+        else:
+            clean["email"] = value
+
+    if "password" in data:
+        value = data["password"]
+        if not isinstance(value, str) or not 8 <= len(value) <= 128:
+            errors["password"] = "Must be 8 to 128 characters"
+        else:
+            clean["password"] = value
+
+    if "full_name" in data:
+        value = clean_str(data["full_name"])
+        if not value or len(value) > 100:
+            errors["full_name"] = "Must be between 1 and 100 characters"
+        else:
+            clean["full_name"] = value
+
+    if "phone_number" in data:
+        value = data["phone_number"]
+        if value is None:
+            clean["phone_number"] = None
+        else:
+            text = clean_str(value)
+            if not 6 <= len(text) <= 20 or not all(
+                char.isdigit() or char in "+-() " for char in text
+            ):
+                errors["phone_number"] = (
+                    "Must be 6 to 20 characters: digits, +, -, (, ) or spaces"
+                )
+            else:
+                clean["phone_number"] = text
+
+    return clean, errors
