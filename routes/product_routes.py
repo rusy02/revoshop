@@ -104,3 +104,57 @@ def update_product(product_id):
         return jsonify({"error": "SKU is already used by another product"}), 409
 
     return jsonify(product.to_dict()), 200
+
+
+@products_bp.route("/products/<int:product_id>", methods=["DELETE"])
+def delete_product(product_id):
+    product = db.session.get(Product, product_id)
+    if product is None:
+        return jsonify({"error": "Product not found"}), 404
+
+    # How many orders contain this product, grouped by order status (one query).
+    rows = db.session.execute(
+        select(Order.order_status, func.count(Order.id))
+        .join(order_items, order_items.c.order_id == Order.id)
+        .where(order_items.c.product_id == product.id)
+        .group_by(Order.order_status)
+    ).all()
+    orders_by_status = dict(rows)
+
+    active_orders = sum(
+        orders_by_status.get(status, 0) for status in ACTIVE_ORDER_STATUSES
+    )
+    if active_orders:
+        return (
+            jsonify(
+                {
+                    "error": f"Cannot delete: the product is in {active_orders} active order(s) (pending or paid)"
+                }
+            ),
+            409,
+        )
+    if orders_by_status:
+        return (
+            jsonify(
+                {
+                    "error": "Cannot delete: the product has order history. Set is_active to false with PUT instead"
+                }
+            ),
+            409,
+        )
+
+    db.session.delete(product)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return (
+            jsonify(
+                {
+                    "error": "Cannot delete: the product is still referenced by other records"
+                }
+            ),
+            409,
+        )
+
+    return jsonify({"message": "Product deleted", "id": product_id}), 200

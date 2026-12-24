@@ -213,3 +213,45 @@ def test_update_product_can_keep_its_own_sku(client, make_product):
     )
     assert response.status_code == 200
     assert response.get_json()["sku"] == "KEEP-001"
+
+
+# ---------- DELETE /products/<id> ----------
+
+
+def test_delete_product_success(client, make_product):
+    product = make_product()
+    response = client.delete(f"/products/{product['id']}")
+    assert response.status_code == 200
+    assert response.get_json()["message"] == "Product deleted"
+    assert client.get(f"/products/{product['id']}").status_code == 404
+
+
+def test_delete_product_not_found(client):
+    response = client.delete("/products/9999")
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Product not found"}
+
+
+@pytest.mark.parametrize("status", ["pending", "paid"])
+def test_delete_product_blocked_by_active_order(
+    client, make_product, make_order, status
+):
+    product = make_product()
+    make_order([(product["id"], 1)], status=status)
+    response = client.delete(f"/products/{product['id']}")
+    assert response.status_code == 409
+    assert "active order" in response.get_json()["error"]
+    assert (
+        client.get(f"/products/{product['id']}").status_code == 200
+    )  # the product is still there
+
+
+@pytest.mark.parametrize("status", ["cancelled", "refunded"])
+def test_delete_product_blocked_by_order_history(
+    client, make_product, make_order, status
+):
+    product = make_product()
+    make_order([(product["id"], 1)], status=status)
+    response = client.delete(f"/products/{product['id']}")
+    assert response.status_code == 409
+    assert "order history" in response.get_json()["error"]
