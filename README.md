@@ -1,101 +1,101 @@
-# RevoShop: PostgreSQL Database and Flask API
+# RevoShop: PostgreSQL Database and Flask REST API
 
-Backend foundation for **RevoShop**, a fictional online store that sells digital backend development modules (FastAPI, PostgreSQL, Docker, CI/CD, RAG with pgvector, AI agents with MCP, and more).
+**RevoShop** is a fictional online store that sells digital backend development modules (FastAPI, PostgreSQL, Docker, CI/CD, RAG with pgvector, AI agents with MCP, and more). This repository is the complete backend: the PostgreSQL schema, SQLAlchemy models, database migrations, a REST API with validation and business rules, automated tests, and a load test.
 
 > Built across the **Backend Development** module:
 >
-> - **Checkpoint 1** (Weeks 1-2): PostgreSQL database design, seed data, and SQL queries.
-> - **Checkpoint 2** (Weeks 3-4): Flask application, SQLAlchemy models, Flask-Migrate migrations, and user routes.
+> - **Checkpoint 1**: PostgreSQL database design, seed data, and SQL queries.
+> - **Checkpoint 2**: Flask application, SQLAlchemy models, Flask-Migrate migrations, user routes.
+> - **Checkpoint 3**: the complete REST API, `pytest` test suite, Locust load test, and configuration through `.env`.
 
 ## Table of Contents
 
-- [About the Project](#about-the-project)
-- [What This Project Demonstrates](#what-this-project-demonstrates)
-- [Tech Stack](#tech-stack)
-- [Repository Structure](#repository-structure)
+- [Overview](#overview)
+- [Features Implemented](#features-implemented)
+- [Technologies Used](#technologies-used)
+- [Project Structure](#project-structure)
 - [Database Design](#database-design)
-- [Local Setup Guide](#local-setup-guide)
-- [API Endpoints](#api-endpoints)
-- [Models and Relationships](#models-and-relationships)
+- [How to Run the Project Locally](#how-to-run-the-project-locally)
+- [Configuration](#configuration)
+- [API Reference](#api-reference)
+- [Business Rules](#business-rules)
+- [Testing](#testing)
+- [Load Testing](#load-testing)
 - [Database Migrations](#database-migrations)
-- [Checkpoint 2 Demo Evidence](#checkpoint-2-demo-evidence)
-- [Sample Queries](#sample-queries)
-- [Seed Data Overview](#seed-data-overview)
+- [Screenshots](#screenshots)
 - [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
 
-## About the Project
+## Overview
 
-RevoShop sells downloadable backend engineering modules. This repository contains the PostgreSQL database that powers the store (user accounts, product categories, products, customer orders, and the order line items that connect orders to products) and the Flask application layer on top of it: SQLAlchemy models, database migrations, and the first API routes.
+RevoShop lets customers register, log in, browse a catalogue of learning modules grouped in categories, and place orders. An order can contain several products, and a product can be part of many orders (a many-to-many relationship stored in the `order_items` table). The API returns JSON for every success and every error, with appropriate HTTP status codes.
 
-## What This Project Demonstrates
+## Features Implemented
 
-- Designing a normalized relational schema (5 tables) with primary keys, foreign keys, and a many-to-many junction table.
-- Choosing correct data types (`NUMERIC` for money, `TIMESTAMPTZ` for time) and enforcing data quality with `CHECK`, `UNIQUE`, and `NOT NULL` constraints.
-- Writing re-runnable SQL scripts for schema creation and seed data, and querying with `WHERE`, `ORDER BY`, and `LIMIT`.
-- Building a Flask application with a clean structure that separates configuration, models, and routes (Blueprints).
-- Connecting Flask to PostgreSQL with Flask-SQLAlchemy, keeping credentials out of Git with a `.env` file.
-- Mapping an existing database to SQLAlchemy models, including a many-to-many association table built with `db.Table()`.
-- Evolving a live database with Flask-Migrate (baseline, adding a column with a data backfill, adding a column with a default).
-- Writing JSON API routes with validation, password hashing, and proper status codes (201, 400, 404, 409).
-- Working with Git using small, incremental, conventional commits.
+- **Full CRUD** for products, categories, and orders (plus register, retrieve, and login for users).
+- **Many-to-many relationship** between orders and products through the `order_items` association table (`db.Table()`), including the price at purchase time.
+- **Data validation** on every write endpoint: types, ranges, lengths, unknown fields, and a consistent error format.
+- **Error handling with `try/except`**: database errors are rolled back and turned into clean JSON responses. Unknown URLs and wrong methods also return JSON.
+- **Deletion guards**: a product cannot be deleted while it is in active orders (or has order history), and a category cannot be deleted while it still has products.
+- **Order rules**: totals are calculated on the server, price changes never alter past orders, and status changes follow a fixed flow (`pending` → `paid` → `refunded`, or `pending` → `cancelled`).
+- **Secure accounts**: passwords are stored as salted hashes, responses never contain a hash, and users cannot choose their own role.
+- **Configuration in `.env`** (database URL, secret key, debug mode) loaded with `python-dotenv` and `os.getenv()`, with a safe `.env.example` template.
+- **Automated tests** with `pytest` on a separate test database (158 tests, happy paths and error cases for every endpoint).
+- **Load test** with Locust: a sequential shopper journey that ramps from 50 to 200 users.
+- **Database migrations** with Flask-Migrate, including a migration that adds the `role` column without touching existing rows.
 
-## Tech Stack
+## Technologies Used
 
-| Tool                                | Purpose                                                                         |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| PostgreSQL 16                       | Relational database                                                             |
-| psql and pgAdmin 4                  | Running SQL scripts, creating the database, inspecting data, generating the ERD |
-| Python 3 and Flask                  | Web framework (developed and tested with Python 3.15)                           |
-| Flask-SQLAlchemy and SQLAlchemy 2.1 | ORM and database connection                                                     |
-| psycopg 3 (`psycopg[binary]`)       | PostgreSQL driver                                                               |
-| Flask-Migrate (Alembic)             | Database migrations                                                             |
-| python-dotenv                       | Reads the database URL from a local `.env` file                                 |
-| Postman                             | Manual API testing and demo screenshots                                         |
-| Git and GitHub                      | Version control                                                                 |
+| Tool                                | Purpose                                                     |
+| ----------------------------------- | ----------------------------------------------------------- |
+| Python 3 and Flask                  | Web framework (developed and tested with Python 3.15)       |
+| Flask-SQLAlchemy and SQLAlchemy 2.1 | ORM and database access                                     |
+| Flask-Migrate (Alembic)             | Database migrations                                         |
+| PostgreSQL 16                       | Relational database                                         |
+| pgAdmin 4 and psql                  | Creating the database, inspecting data, running SQL scripts |
+| psycopg 3 (`psycopg[binary]`)       | PostgreSQL driver                                           |
+| python-dotenv                       | Reads configuration from a local `.env` file                |
+| pytest                              | Automated tests                                             |
+| Locust                              | Load testing                                                |
+| Postman                             | Manual API testing                                          |
+| Git and GitHub                      | Version control                                             |
 
-## Repository Structure
+## Project Structure
 
 ```
-revoshop-postgresql-database/
-├── app.py                     # Flask app, SQLAlchemy (db) and Flask-Migrate setup
-├── config.py                  # Configuration (reads DATABASE_URL from .env)
-├── models/                    # SQLAlchemy models, one file per table
-│   ├── __init__.py
+revoshop/
+├── app.py                     # Flask app, SQLAlchemy (db), Flask-Migrate, Blueprint registration
+├── config.py                  # Configuration read from the environment (.env)
+├── models/                    # SQLAlchemy models, one file per table (with to_dict())
 │   ├── user.py
 │   ├── category.py
 │   ├── product.py
 │   ├── order.py
 │   └── order_item.py          # order_items association table (db.Table)
 ├── routes/                    # Flask Blueprints
-│   ├── __init__.py
-│   ├── product_routes.py      # hardcoded product routes (warm-up)
-│   ├── user_routes.py         # register and retrieve a user
-│   └── health_routes.py       # database connection check
-├── migrations/                # Flask-Migrate (Alembic) history
-│   └── versions/
-├── scripts/
-│   └── seed_many_to_many.py   # demo order linked to several products
-├── sql/
-│   ├── schema.sql             # Checkpoint 1: creates the 5 tables
-│   ├── seed.sql               # Checkpoint 1: sample data
-│   └── queries.sql            # Checkpoint 1: example queries
-├── docs/images/               # ERD and screenshots used in this README
+│   ├── product_routes.py
+│   ├── category_routes.py
+│   ├── order_routes.py
+│   ├── user_routes.py
+│   ├── auth_routes.py
+│   ├── health_routes.py
+│   └── error_handlers.py      # JSON errors for every failure
+├── utils/                     # validators, response helpers, serializers
+├── tests/                     # pytest suite (conftest.py + one file per module)
+├── migrations/                # Flask-Migrate history (3 revisions)
+├── sql/                       # schema.sql, seed.sql, queries.sql (Checkpoint 1)
+├── scripts/                   # seed_many_to_many.py (demo order with several products)
+├── locustfile.py              # load test
+├── docs/                      # ERD, screenshots, Locust report
 ├── .env.example               # template for your local .env
-├── .gitignore
-├── requirements.txt
+├── requirements.txt           # application and test dependencies
+├── requirements-loadtest.txt  # Locust (installed in its own environment)
 └── README.md
 ```
 
 ## Database Design
 
-### Entity Relationship Diagram
-
-![RevoShop ERD](docs/images/checkpoint-1/03-erd-diagram.png)
-
-The diagram shows the Checkpoint 1 schema. Checkpoint 2 adds `users.username` and `users.role` through migrations (see [Database Migrations](#database-migrations)).
-
-### Relationships
+![Entity relationship diagram](docs/images/checkpoint-3/18-erd-checkpoint-3.png)
 
 ```
 categories 1 ──< N products
@@ -103,156 +103,52 @@ users      1 ──< N orders
 orders     1 ──< N order_items >── N 1 products
 ```
 
-- A category has many products, and each product belongs to exactly one category.
-- A user places many orders, and each order belongs to exactly one user.
-- `order_items` is the **junction (association) table** between `orders` and `products` (many-to-many): one order can contain many products, and one product can appear in many orders.
+| Table         | Purpose                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| `users`       | Customer accounts (`username`, unique `email`, `password_hash`, `role`)                          |
+| `categories`  | Product categories (unique name)                                                                 |
+| `products`    | Modules sold in the store, linked to a category (`price_idr`, `difficulty_level`, unique `sku`)  |
+| `orders`      | Orders placed by users (`order_number`, `order_status`, `payment_method`, `total_amount_idr`)    |
+| `order_items` | Association table between orders and products (`quantity` and `unit_price_idr` at purchase time) |
 
-### Design Decisions
+Key design decisions:
 
-| Decision                                           | Reason                                                                                     |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `SERIAL` primary keys named `<entity>_id`          | Consistent and easy to map to ORM models                                                   |
-| `snake_case` names and plural table names          | Readable and consistent across the schema                                                  |
-| `NUMERIC(12,2)` for prices in IDR                  | Exact decimal values, no floating-point rounding errors                                    |
-| `TIMESTAMPTZ` for timestamps                       | Stores time zone information                                                               |
-| `CHECK` constraints                                | The database rejects invalid data (negative prices, unknown statuses)                      |
-| Named constraints (`fk_`, `chk_`, `uq_`)           | Clear error messages and easier migrations                                                 |
-| Indexes on foreign key columns                     | PostgreSQL does not create them automatically, and JOINs use them                          |
-| `password_hash` instead of a password              | Passwords are never stored as plain text                                                   |
-| `unit_price_idr` stored in `order_items`           | Keeps the price at purchase time, so old orders do not change when product prices change   |
-| `ON DELETE CASCADE` on `order_items.order_id` only | Deleting an order removes its items, but a purchased product cannot be deleted by accident |
+- Money uses `NUMERIC` (no rounding errors) and time uses `TIMESTAMPTZ`.
+- `CHECK` constraints reject invalid data at the database level (negative prices, unknown statuses). Foreign keys and indexes mirror the relationships.
+- `order_items.unit_price_idr` keeps the price at purchase time, so a later price change never rewrites an old order.
+- In the database the primary key columns are named `<entity>_id` (for example `users.user_id`). In the Python models the attribute is called `id` and is mapped to that column. Foreign key attributes keep their column names (for example `order.user_id`).
 
-### Data Dictionary
+The complete definitions are in [`sql/schema.sql`](sql/schema.sql) and the [`models/`](models) folder. Earlier checkpoint evidence is in [`docs/images/checkpoint-1`](docs/images/checkpoint-1) and [`docs/images/checkpoint-2`](docs/images/checkpoint-2).
 
-#### `users`: customer accounts
-
-| Column          | Type         | Notes                                                      |
-| --------------- | ------------ | ---------------------------------------------------------- |
-| `user_id`       | SERIAL       | Primary key (Python attribute `id`)                        |
-| `username`      | VARCHAR(50)  | Required, unique. **Added in Checkpoint 2**                |
-| `full_name`     | VARCHAR(100) | Required                                                   |
-| `email`         | VARCHAR(255) | Required, unique                                           |
-| `password_hash` | VARCHAR(255) | Required, hashed password                                  |
-| `phone_number`  | VARCHAR(20)  | Optional                                                   |
-| `is_active`     | BOOLEAN      | Default `TRUE`                                             |
-| `role`          | VARCHAR(20)  | `customer` (default) or `admin`. **Added in Checkpoint 2** |
-| `created_at`    | TIMESTAMPTZ  | Default `NOW()`                                            |
-| `updated_at`    | TIMESTAMPTZ  | Default `NOW()`                                            |
-
-#### `categories`: product categories
-
-| Column          | Type         | Notes            |
-| --------------- | ------------ | ---------------- |
-| `category_id`   | SERIAL       | Primary key      |
-| `category_name` | VARCHAR(100) | Required, unique |
-| `description`   | TEXT         | Optional         |
-| `created_at`    | TIMESTAMPTZ  | Default `NOW()`  |
-
-#### `products`: modules sold in the store
-
-| Column                     | Type          | Notes                                     |
-| -------------------------- | ------------- | ----------------------------------------- |
-| `product_id`               | SERIAL        | Primary key                               |
-| `category_id`              | INTEGER       | Foreign key to `categories`               |
-| `product_name`             | VARCHAR(150)  | Required                                  |
-| `sku`                      | VARCHAR(50)   | Required, unique                          |
-| `description`              | TEXT          | Optional                                  |
-| `difficulty_level`         | VARCHAR(20)   | `beginner`, `intermediate`, or `advanced` |
-| `estimated_duration_hours` | SMALLINT      | Must be greater than 0                    |
-| `price_idr`                | NUMERIC(12,2) | Must be 0 or more                         |
-| `is_active`                | BOOLEAN       | Default `TRUE`                            |
-| `created_at`               | TIMESTAMPTZ   | Default `NOW()`                           |
-| `updated_at`               | TIMESTAMPTZ   | Default `NOW()`                           |
-
-#### `orders`: orders placed by users
-
-| Column             | Type          | Notes                                                   |
-| ------------------ | ------------- | ------------------------------------------------------- |
-| `order_id`         | SERIAL        | Primary key                                             |
-| `user_id`          | INTEGER       | Foreign key to `users`                                  |
-| `order_number`     | VARCHAR(30)   | Required, unique, e.g. `RVS-20261005-0001`              |
-| `order_status`     | VARCHAR(20)   | `pending` (default), `paid`, `cancelled`, or `refunded` |
-| `payment_method`   | VARCHAR(30)   | `bank_transfer`, `qris`, `e_wallet`, or `credit_card`   |
-| `total_amount_idr` | NUMERIC(14,2) | Must be 0 or more                                       |
-| `ordered_at`       | TIMESTAMPTZ   | Default `NOW()`                                         |
-| `paid_at`          | TIMESTAMPTZ   | `NULL` until the order is paid                          |
-
-#### `order_items`: junction table between orders and products
-
-| Column           | Type          | Notes                                         |
-| ---------------- | ------------- | --------------------------------------------- |
-| `order_item_id`  | SERIAL        | Primary key                                   |
-| `order_id`       | INTEGER       | Foreign key to `orders` (`ON DELETE CASCADE`) |
-| `product_id`     | INTEGER       | Foreign key to `products`                     |
-| `quantity`       | INTEGER       | Default 1, must be greater than 0             |
-| `unit_price_idr` | NUMERIC(12,2) | Price at purchase time, must be 0 or more     |
-
-A product can appear only once per order (`UNIQUE (order_id, product_id)`). Use `quantity` for multiple licenses.
-
-## Local Setup Guide
-
-> **Important: setup order.** The migration history starts with an **empty baseline**, because the Checkpoint 1 tables and data come from SQL scripts. On a new machine, run `sql/schema.sql` and `sql/seed.sql` **first** (Step 5), and only then `flask db upgrade` (Step 8). Running `flask db upgrade` on an empty database fails at the `username` migration with `relation "users" does not exist`.
+## How to Run the Project Locally
 
 The commands use macOS or Linux syntax.
 
-### Prerequisites
+> **Important: setup order.** The migration history starts with an **empty baseline**, because the Checkpoint 1 tables and data come from SQL scripts. On a new machine, run `sql/schema.sql` and `sql/seed.sql` **first** (Step 3), and only then `flask db upgrade` (Step 6). Running `flask db upgrade` on an empty database fails at the `username` migration with `relation "users" does not exist`.
+
+### Step 1: Install the prerequisites
 
 PostgreSQL 16, pgAdmin 4, Git, and Python 3.
 
-### Step 1: Verify PostgreSQL
+### Step 2: Create the database
+
+In pgAdmin: right-click **Databases → Create → Database...**, type `revoshop_db`, and click **Save**. Or from the terminal:
 
 ```bash
-psql --version
+psql -h localhost -U postgres -c "CREATE DATABASE revoshop_db;"
 ```
 
-Expected output: `psql (PostgreSQL) 16.x`
-
-![psql version](docs/images/checkpoint-1/01-psql-version.png)
-
-### Step 2: Verify the `postgres` superuser password
+### Step 3: Clone the repository and load the schema and sample data
 
 ```bash
-psql -h localhost -U postgres -d postgres -c "SELECT current_user, version();"
-```
+git clone https://github.com/rusy02/revoshop.git
+cd revoshop
 
-Enter the password of the `postgres` superuser when asked (typing is invisible). If you have not set one, set it during installation or run `ALTER USER postgres WITH PASSWORD 'your_password_here';`. Never commit your password to the repository.
-
-### Step 3: Create the `revoshop_db` database with pgAdmin
-
-1. Open **pgAdmin 4** and connect to your local server.
-2. Right-click **Databases**, then choose **Create → Database...**
-3. Type `revoshop_db`, keep the owner as `postgres`, and click **Save**.
-4. Expand **Databases** and confirm that `revoshop_db` appears in the server tree.
-
-![pgAdmin server tree](docs/images/checkpoint-1/02-pgadmin-server-tree.png)
-
-Command-line alternative: `psql -h localhost -U postgres -c "CREATE DATABASE revoshop_db;"`
-
-### Step 4: Clone this repository
-
-```bash
-git clone https://github.com/rusy02/revoshop-postgresql-database.git
-cd revoshop-postgresql-database
-```
-
-### Step 5: Create the tables and load the sample data (Checkpoint 1)
-
-```bash
 psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 -f sql/schema.sql
 psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 --single-transaction -f sql/seed.sql
 ```
 
-The first run prints five `NOTICE: table ... does not exist, skipping` lines (normal). The seed prints `TRUNCATE TABLE` and then `INSERT 0 5`, `INSERT 0 5`, `INSERT 0 10`, `INSERT 0 8`, `INSERT 0 13`.
-
-Verify the data:
-
-```bash
-psql -h localhost -U postgres -d revoshop_db -c "SELECT 'users' AS table_name, COUNT(*) AS total_rows FROM users UNION ALL SELECT 'categories', COUNT(*) FROM categories UNION ALL SELECT 'products', COUNT(*) FROM products UNION ALL SELECT 'orders', COUNT(*) FROM orders UNION ALL SELECT 'order_items', COUNT(*) FROM order_items;"
-```
-
-Expected: users 5, categories 5, products 10, orders 8, order_items 13.
-
-### Step 6: Create the Python environment
+### Step 4: Create the virtual environment and install the requirements
 
 ```bash
 python3 -m venv .venv
@@ -260,51 +156,33 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Step 7: Configure the database connection
+### Step 5: Create your `.env` file
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and replace `your_password` with the password of your `postgres` user:
+Open `.env` and fill in your values (see [Configuration](#configuration)). The `.env` file is ignored by Git, so your password is never committed.
 
-```
-DATABASE_URL=postgresql+psycopg://postgres:your_password@localhost:5432/revoshop_db
-```
-
-The format is `postgresql+psycopg://user:password@host:port/dbname` (the `+psycopg` part selects the psycopg 3 driver). If your password contains special characters such as `@`, `:`, `/`, or `#`, URL-encode them. The `.env` file is ignored by Git, so your password is never committed.
-
-### Step 8: Apply the migrations
+### Step 6: Apply the migrations
 
 ```bash
 flask db upgrade
 ```
 
-Expected output: three `Running upgrade` lines (baseline, add username column, add role column). Check the result:
+Expected output: three `Running upgrade` lines (baseline, add username column, add role column).
+
+### Step 7: Run the API
 
 ```bash
-flask db current
+flask run
 ```
 
-### Step 9: Run the application
+Open `http://127.0.0.1:5000/health/db`. Expected response: `{"status":"ok","database":"connected"}`. Start the app with `flask run` (not `python app.py`).
 
-```bash
-flask run --debug
-```
+### Resetting the database
 
-Open `http://127.0.0.1:5000/health/db`. Expected response: `{"status":"ok","database":"connected"}`. Run the app with `flask run` (not `python app.py`).
-
-### Step 10 (optional): Create the demo many-to-many order
-
-```bash
-python -m scripts.seed_many_to_many
-```
-
-This creates one order that contains three products. Running it twice is safe.
-
-### Reset the database
-
-`schema.sql` drops and recreates the tables, and `seed.sql` is written for the Checkpoint 1 schema, so always run them **before** `flask db upgrade`. To start again from a clean state:
+`schema.sql` drops and recreates the tables, and `seed.sql` is written for the Checkpoint 1 schema, so always run them **before** `flask db upgrade`:
 
 ```bash
 psql -h localhost -U postgres -d revoshop_db -c "DROP TABLE IF EXISTS alembic_version;"
@@ -313,204 +191,218 @@ psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 --single-transac
 flask db upgrade
 ```
 
-## API Endpoints
+## Configuration
 
-The server runs on `http://127.0.0.1:5000`.
+All settings come from environment variables, loaded from `.env` by `python-dotenv` in [`config.py`](config.py).
 
-| Method | Path             | Description                                              | Success | Errors   |
-| ------ | ---------------- | -------------------------------------------------------- | ------- | -------- |
-| GET    | `/`              | Service status message                                   | 200     |          |
-| GET    | `/health/db`     | Runs `SELECT 1` to prove the database connection is live | 200     | 500      |
-| GET    | `/products`      | Hardcoded warm-up product list                           | 200     |          |
-| GET    | `/products/<id>` | One hardcoded product by id                              | 200     | 404      |
-| POST   | `/register`      | Creates a user (password is hashed)                      | 201     | 400, 409 |
-| GET    | `/users/<id>`    | Returns a user by id                                     | 200     | 404      |
+| Variable       | Description                                                                                                           |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL` | `postgresql+psycopg://user:password@host:port/dbname`. URL-encode special characters in the password                  |
+| `SECRET_KEY`   | Secret used to sign sessions and tokens. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `FLASK_DEBUG`  | `1` for development, `0` otherwise                                                                                    |
 
-The product routes use hardcoded data on purpose (warm-up). They are replaced by database queries in the next checkpoint.
+The sample data users cannot log in (their password hashes are placeholders). Register a user with `POST /users` and log in with that one.
 
-Register a user (`username`, `email`, and `password` are required; `full_name` is optional; the password needs at least 8 characters):
+## API Reference
+
+The server runs on `http://127.0.0.1:5000`. Every response is JSON. Errors use `{"error": "..."}`, and validation errors use `{"error": "Validation failed", "errors": {"field": "message"}}`.
+
+### Users and authentication
+
+| Method | Path          | Description                                       | Success | Errors        |
+| ------ | ------------- | ------------------------------------------------- | ------- | ------------- |
+| POST   | `/users`      | Register a user (`/register` is kept as an alias) | 201     | 400, 409      |
+| GET    | `/users/<id>` | Get a user                                        | 200     | 404           |
+| POST   | `/auth/login` | Log in with `email` or `username` and `password`  | 200     | 400, 401, 403 |
+
+### Products
+
+| Method | Path             | Description                             | Success | Errors        |
+| ------ | ---------------- | --------------------------------------- | ------- | ------------- |
+| GET    | `/products`      | List all products                       | 200     |               |
+| GET    | `/products/<id>` | Get a product                           | 200     | 404           |
+| POST   | `/products`      | Create a product                        | 201     | 400, 409      |
+| PUT    | `/products/<id>` | Update a product (any subset of fields) | 200     | 400, 404, 409 |
+| DELETE | `/products/<id>` | Delete a product                        | 200     | 404, 409      |
+
+### Categories
+
+| Method | Path               | Description                               | Success | Errors        |
+| ------ | ------------------ | ----------------------------------------- | ------- | ------------- |
+| GET    | `/categories`      | List all categories                       | 200     |               |
+| GET    | `/categories/<id>` | Get a category together with its products | 200     | 404           |
+| POST   | `/categories`      | Create a category                         | 201     | 400, 409      |
+| PUT    | `/categories/<id>` | Update a category                         | 200     | 400, 404, 409 |
+| DELETE | `/categories/<id>` | Delete a category                         | 200     | 404, 409      |
+
+### Orders
+
+| Method | Path                   | Description                                     | Success | Errors        |
+| ------ | ---------------------- | ----------------------------------------------- | ------- | ------------- |
+| POST   | `/orders`              | Place an order for the user in the body         | 201     | 400           |
+| GET    | `/orders?user_id=<id>` | List the orders of one user, newest first       | 200     | 400, 404      |
+| GET    | `/orders/<id>`         | Get an order with its items and product details | 200     | 404           |
+| PUT    | `/orders/<id>`         | Update `order_status` and/or `payment_method`   | 200     | 400, 404, 409 |
+| DELETE | `/orders/<id>`         | Delete an order and its items                   | 200     | 404           |
+
+The brief does not require token authentication, so the client sends `user_id` in the request body (`POST /orders`) or the query string (`GET /orders`).
+
+### Examples
+
+Create a product:
 
 ```bash
-curl -X POST http://127.0.0.1:5000/register \
+curl -X POST http://127.0.0.1:5000/products \
   -H "Content-Type: application/json" \
-  -d '{"username": "nadia_putri", "email": "nadia@example.com", "password": "Str0ngPass!2026", "full_name": "Nadia Putri"}'
+  -d '{"category_id": 3, "product_name": "Building REST APIs with Flask and PostgreSQL", "sku": "API-DEV-003", "difficulty_level": "intermediate", "estimated_duration_hours": 14, "price_idr": 329000}'
 ```
 
-Example response (`201 Created`). The password hash is never returned:
+Place an order (the total is calculated by the server):
 
-```json
-{
-  "id": 6,
-  "username": "nadia_putri",
-  "full_name": "Nadia Putri",
-  "email": "nadia@example.com",
-  "role": "customer",
-  "is_active": true,
-  "created_at": "2026-12-12T10:00:00+07:00"
-}
+```bash
+curl -X POST http://127.0.0.1:5000/orders \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": 1, "payment_method": "qris", "items": [{"product_id": 1, "quantity": 1}, {"product_id": 3, "quantity": 2}]}'
 ```
 
-Retrieve a user: `curl http://127.0.0.1:5000/users/6` returns the same object. An unknown id returns `404` with `{"error": "User not found"}`.
+## Business Rules
 
-## Models and Relationships
+| Rule                  | Behavior                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete a product      | `409` while the product is in a `pending` or `paid` order. A product with only `cancelled` or `refunded` orders is also kept, so purchase history is never lost (set `is_active` to `false` with `PUT` instead) |
+| Delete a category     | `409` while the category still has products                                                                                                                                                                     |
+| Order total           | Calculated on the server from current prices. The price at purchase time is stored per item                                                                                                                     |
+| Order items           | The same product listed twice is merged into one item. Quantity is 1 to 100, and an order has at most 50 items                                                                                                  |
+| Order status flow     | `pending` → `paid` or `cancelled`; `paid` → `refunded`; `cancelled` and `refunded` are final (`409` otherwise). `paid_at` is set when an order becomes paid                                                     |
+| Payment method        | Can only be changed while the order is `pending`                                                                                                                                                                |
+| Products not for sale | A product with `is_active = false` cannot be ordered                                                                                                                                                            |
+| Registration          | Unknown fields are rejected, so nobody can choose their own `role`. The default role is `customer`                                                                                                              |
+| Login                 | The same `401` message for an unknown user and a wrong password. Inactive accounts get `403`                                                                                                                    |
+| Delete an order       | Its items are removed with it                                                                                                                                                                                   |
 
-| Model         | Table         | Relationships                                                                           |
-| ------------- | ------------- | --------------------------------------------------------------------------------------- |
-| `User`        | `users`       | `orders` (one-to-many)                                                                  |
-| `Category`    | `categories`  | `products` (one-to-many)                                                                |
-| `Product`     | `products`    | `category` (many-to-one), `orders` (many-to-many)                                       |
-| `Order`       | `orders`      | `user` (many-to-one), `products` (many-to-many)                                         |
-| `order_items` | `order_items` | Association table built with `db.Table()`, with foreign keys to `orders` and `products` |
+## Testing
 
-**Naming note:** the primary key column is `<entity>_id` in the database (for example `users.user_id`), as designed in Checkpoint 1. In the Python models the primary key attribute is called `id` and is mapped to that column (`id = db.Column("user_id", ...)`). Foreign key attributes keep their column names (for example `order.user_id`).
+The tests run on a **separate database** (`revoshop_test`), so they never touch your development data. The test setup refuses to run on any database whose name does not end with `_test`.
 
-`order_items` carries extra data (`quantity` and the price at purchase time), so rows are added with `insert(order_items)` instead of appending to `order.products`. Reading works in both directions through the relationships (`order.products` and `product.orders`).
+```bash
+psql -h localhost -U postgres -c "CREATE DATABASE revoshop_test;"   # once
+pytest
+```
+
+Expected output: `158 passed`. The tables are created from the models at the start of the run and emptied after every test.
+
+| File                       | Tests | Covers                                                   |
+| -------------------------- | ----- | -------------------------------------------------------- |
+| `tests/test_categories.py` | 31    | All five category endpoints: happy paths and error cases |
+| `tests/test_products.py`   | 37    | Product CRUD, validation, and the deletion guard         |
+| `tests/test_orders.py`     | 51    | Order CRUD, totals, status rules, price snapshot         |
+| `tests/test_users.py`      | 21    | Registration, validation, duplicates, retrieval          |
+| `tests/test_auth.py`       | 15    | Login success and failure cases                          |
+| `tests/test_health.py`     | 3     | Home route, database check, JSON 404                     |
+
+## Load Testing
+
+[`locustfile.py`](locustfile.py) simulates a shopper who lists the products, opens one, orders it, and views the order. The number of users starts at 50 and grows by 50 every 30 seconds up to 200, is held for a minute, and then the test stops.
+
+Locust runs in its own virtual environment, because it only needs to send HTTP requests to a running API.
+
+```bash
+# Terminal 1: the API (without debug mode)
+flask run --no-debug
+
+# Terminal 2: Locust
+python3 -m venv .venv-loadtest
+source .venv-loadtest/bin/activate
+pip install -r requirements-loadtest.txt
+LOADTEST_USER_ID=<id of a dedicated user> locust -f locustfile.py
+```
+
+Open `http://localhost:8089` and click **Start**. Create a dedicated user first (`POST /users`) and pass its id in `LOADTEST_USER_ID`. The test creates many orders for that user, which can be removed afterwards with `DELETE FROM orders WHERE user_id = <id>;`. The report of my run is in [`docs/locust/report.html`](docs/locust/report.html).
 
 ## Database Migrations
 
-The database already existed from Checkpoint 1, so the migration history starts with an **empty baseline** and evolves the schema from there. This means a new database must be prepared with the SQL scripts first:
+The database already existed from Checkpoint 1, so the history starts with an empty baseline.
 
-```bash
-psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 -f sql/schema.sql
-psql -h localhost -U postgres -d revoshop_db -v ON_ERROR_STOP=1 --single-transaction -f sql/seed.sql
-flask db upgrade
-```
-
-An alternative design would be a baseline that creates all the tables itself, so `flask db upgrade` could build a database from scratch. That is listed in the Roadmap.
-
-| #   | Revision                       | What it does                                                                                                                                            |
-| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `baseline checkpoint 1 schema` | Empty on purpose: the tables and data already exist from `sql/schema.sql` and `sql/seed.sql`                                                            |
-| 2   | `add username column to users` | Adds the column as nullable, backfills existing users from `full_name` (lowercase, spaces to underscores), then sets `NOT NULL` and a unique constraint |
-| 3   | `add role column to users`     | Adds `role` (`NOT NULL`, default `customer`) with a check constraint. Existing rows keep their data and receive `customer`                              |
-
-Common commands:
+| #   | Revision                       | What it does                                                                                                     |
+| --- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| 1   | `baseline checkpoint 1 schema` | Empty on purpose: tables and data come from `sql/schema.sql` and `sql/seed.sql`                                  |
+| 2   | `add username column to users` | Adds the column as nullable, fills existing users from `full_name`, then sets `NOT NULL` and a unique constraint |
+| 3   | `add role column to users`     | Adds `role` (default `customer`) with a check constraint. Existing rows keep their data                          |
 
 ```bash
 flask db migrate -m "describe the change"   # generate a migration from model changes
 flask db upgrade                            # apply migrations
 flask db downgrade                          # undo the last migration
 flask db current                            # show the applied revision
-flask db history                            # show the migration chain
 ```
 
-Always review the generated file in `migrations/versions/` before running `flask db upgrade`.
+## Screenshots
 
-## Checkpoint 2 Demo Evidence
+### Postman: products (create, get, update, delete)
 
-### Postman: product routes (hardcoded data with `jsonify()`)
+![Create a product](docs/images/checkpoint-3/01-postman-create-product.png)
 
-![GET /products](docs/images/checkpoint-2/01-postman-get-products.png)
+![Get a product](docs/images/checkpoint-3/02-postman-get-product.png)
 
-![GET /products/3](docs/images/checkpoint-2/02-postman-get-product-by-id.png)
+![Update a product](docs/images/checkpoint-3/03-postman-update-product.png)
 
-### Postman: register and retrieve a user
+![Delete a product](docs/images/checkpoint-3/04-postman-delete-product.png)
 
-![POST /register](docs/images/checkpoint-2/09-postman-register-user.png)
+Deleting a product that is in active orders is blocked:
 
-![GET /users/6](docs/images/checkpoint-2/10-postman-get-user-found.png)
+![Delete blocked](docs/images/checkpoint-3/05-postman-delete-product-blocked.png)
 
-![GET /users/9999 (not found)](docs/images/checkpoint-2/11-postman-get-user-not-found.png)
+### Postman: users and login
 
-### pgAdmin: the `role` column was added without affecting existing rows
+![Register a user](docs/images/checkpoint-3/06-postman-register-user.png)
 
-Before the migration (5 users, no `role` column):
+![Login success](docs/images/checkpoint-3/07-postman-login-success.png)
 
-![Users before role](docs/images/checkpoint-2/04-pgadmin-users-before-role.png)
+![Login failed](docs/images/checkpoint-3/08-postman-login-failed.png)
 
-After the migration (same 5 users, `role` = `customer`):
+### Postman: orders
 
-![Users columns with role](docs/images/checkpoint-2/05-pgadmin-users-columns-with-role.png)
+![Create an order](docs/images/checkpoint-3/09-postman-create-order.png)
 
-![Users rows after role](docs/images/checkpoint-2/06-pgadmin-users-rows-after-role.png)
+![List orders](docs/images/checkpoint-3/10-postman-list-orders.png)
 
-### pgAdmin: the `order_items` association table
+![Order detail with items](docs/images/checkpoint-3/11-postman-get-order-detail.png)
 
-![Tables tree](docs/images/checkpoint-2/07-pgadmin-tables-tree.png)
+![Update an order](docs/images/checkpoint-3/12-postman-update-order.png)
 
-![order_items foreign keys](docs/images/checkpoint-2/08-pgadmin-order-items-foreign-keys.png)
+![Delete an order](docs/images/checkpoint-3/13-postman-delete-order.png)
 
-One order linked to multiple products (many-to-many):
+### pgAdmin: local tables
 
-![Order with multiple products](docs/images/checkpoint-2/12-pgadmin-order-with-multiple-products.png)
+![Tables](docs/images/checkpoint-3/16-pgadmin-tables.png)
 
-Products that appear in more than one order:
+![Products table structure](docs/images/checkpoint-3/17-pgadmin-products-structure.png)
 
-![Products in multiple orders](docs/images/checkpoint-2/13-pgadmin-products-in-multiple-orders.png)
+### Locust: 50 to 200 users
 
-## Sample Queries
+![Locust statistics](docs/images/checkpoint-3/14-locust-statistics.png)
 
-Both queries in [`sql/queries.sql`](sql/queries.sql) combine `WHERE`, `ORDER BY`, and `LIMIT`. The clauses must be written in this order: `SELECT → FROM → WHERE → ORDER BY → LIMIT`.
-
-**Query 1: Top 2 most expensive active intermediate modules**
-
-```sql
-SELECT product_id, product_name, difficulty_level, price_idr
-FROM products
-WHERE difficulty_level = 'intermediate'
-  AND is_active = TRUE
-ORDER BY price_idr DESC
-LIMIT 2;
-```
-
-**Query 2: 3 most recent paid orders**
-
-```sql
-SELECT order_number, user_id, payment_method, total_amount_idr, ordered_at
-FROM orders
-WHERE order_status = 'paid'
-ORDER BY ordered_at DESC
-LIMIT 3;
-```
-
-## Seed Data Overview
-
-| Table         | Rows from `seed.sql` | Details                                                                                            |
-| ------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
-| `users`       | 5                    | Rusy, Alvian, Dzaky, Amanda, Sam (dummy bcrypt-style hashes, no real passwords)                    |
-| `categories`  | 5                    | Backend Fundamentals, Databases and SQL, API Development, DevOps and Cloud, AI and LLM Engineering |
-| `products`    | 10                   | Backend modules priced in Indonesian Rupiah by difficulty                                          |
-| `orders`      | 8                    | Statuses: `paid`, `pending`, `cancelled`, `refunded`, with different payment methods               |
-| `order_items` | 13                   | Includes an order with `quantity = 2`                                                              |
-
-Checkpoint 2 adds one user (registered through `POST /register`) and one demo order with three products (`python -m scripts.seed_many_to_many`), so a fully demoed database has 6 users, 9 orders, and 16 order items.
-
-| SKU         | Module                                               | Level        | Price (IDR) |
-| ----------- | ---------------------------------------------------- | ------------ | ----------- |
-| BE-FND-001  | Git and GitHub Essentials for Backend Developers     | beginner     | 149,000     |
-| BE-FND-002  | REST API Design Fundamentals                         | beginner     | 199,000     |
-| DB-SQL-001  | PostgreSQL for Beginners                             | beginner     | 249,000     |
-| DB-SQL-002  | Advanced PostgreSQL: Indexing and Query Optimization | advanced     | 449,000     |
-| API-DEV-001 | FastAPI: Building Production-Ready REST APIs         | intermediate | 349,000     |
-| API-DEV-002 | API Authentication with JWT and OAuth 2.0            | intermediate | 299,000     |
-| DVO-CLD-001 | Docker for Backend Developers                        | intermediate | 279,000     |
-| DVO-CLD-002 | CI/CD with GitHub Actions                            | intermediate | 249,000     |
-| AI-LLM-001  | Building LLM Backends with RAG and pgvector          | advanced     | 599,000     |
-| AI-LLM-002  | AI Agents and Tool Calling with MCP                  | advanced     | 549,000     |
-
-Each order's `total_amount_idr` equals the sum of `quantity x unit_price_idr` of its items.
+![Locust charts](docs/images/checkpoint-3/15-locust-charts.png)
 
 ## Troubleshooting
 
-| Problem                                                     | Solution                                                                                                  |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `psql: command not found`                                   | Add the PostgreSQL `bin` folder to your `PATH`, then reopen the terminal                                  |
-| `password authentication failed`                            | The `postgres` password is wrong, or it needs URL-encoding inside `DATABASE_URL`                          |
-| `role "postgres" does not exist`                            | Some installs use your OS username as superuser. Use it in `-U` and in `DATABASE_URL`, or create the role |
-| `database "revoshop_db" does not exist`                     | Create the database first (Step 3)                                                                        |
-| `relation "users" does not exist` during `flask db upgrade` | Run `sql/schema.sql` and `sql/seed.sql` first (Step 5)                                                    |
-| `null value in column "username"` when running `seed.sql`   | `seed.sql` is for the Checkpoint 1 schema. Use the "Reset the database" steps                             |
-| `Target database is not up to date`                         | Run `flask db upgrade`, then try again                                                                    |
-| `No module named 'psycopg'` or `'flask'`                    | Activate the virtual environment and run `pip install -r requirements.txt`                                |
-| `/health/db` returns an error                               | Check `.env` (password, database name, `postgresql+psycopg://` prefix) and that PostgreSQL is running     |
-| `Address already in use` on port 5000                       | Run `flask run --debug --port 5001`                                                                       |
-| Tables are empty after re-running the schema                | Expected. Run the seed again (see "Reset the database")                                                   |
+| Problem                                                     | Solution                                                                                              |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `psql: command not found`                                   | Add the PostgreSQL `bin` folder to your `PATH`, then reopen the terminal                              |
+| `password authentication failed`                            | The password in `.env` is wrong or needs URL-encoding                                                 |
+| `role "postgres" does not exist`                            | Some installs use your OS username as superuser. Use it in `-U` and in `DATABASE_URL`                 |
+| `relation "users" does not exist` during `flask db upgrade` | Run `sql/schema.sql` and `sql/seed.sql` first (Step 3)                                                |
+| `null value in column "username"` when running `seed.sql`   | `seed.sql` is for the Checkpoint 1 schema. Use "Resetting the database"                               |
+| `pytest: command not found`                                 | Activate the virtual environment, or run `python -m pytest`                                           |
+| `database "revoshop_test" does not exist`                   | Create it once with `CREATE DATABASE revoshop_test;`                                                  |
+| `/health/db` returns an error                               | Check `.env` (password, database name, `postgresql+psycopg://` prefix) and that PostgreSQL is running |
+| `Address already in use` on port 5000                       | Run `flask run --port 5001`                                                                           |
 
 ## Roadmap
 
-- Replace the empty baseline with a migration that creates all tables, so `flask db upgrade` alone can build the database from scratch (the seed data would then need a `username` column).
-
-- Checkpoint 3: full CRUD for products, categories, orders, and authentication, then deployment.
+- Deploy the API online.
+- Token-based authentication (short-lived access tokens with refresh tokens) and role-protected write endpoints.
+- Replace the empty baseline migration with one that creates all tables, so `flask db upgrade` alone can build the database from scratch.
 
 ## Author
 
