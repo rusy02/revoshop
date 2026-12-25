@@ -32,3 +32,6 @@ __pycache__/
 # ===== Flask / testing =====
 instance/
 .pytest_cache/
+
+# Load testing environment
+.venv-loadtest/
